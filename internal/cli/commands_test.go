@@ -959,6 +959,39 @@ func TestAccountsAndResolveAccountWithForwards(t *testing.T) {
 	}
 }
 
+func TestResolveAccountWildcardForwards(t *testing.T) {
+	api := &fakeAPI{
+		accounts: []model.Account{
+			{ID: "acc-1", Email: "catchall@example.com", Name: "CatchAll", Provider: "jmap"},
+			{ID: "acc-2", Email: "other@example.com", Name: "Other", Provider: "imap"},
+		},
+	}
+	e := newEnv(t, api)
+	e.app.Forwards = map[string]string{
+		"*@catch.example.com":     "catchall@example.com",
+		"exact@catch.example.com": "other@example.com",
+	}
+
+	if code := e.run("sync", "--account", "Any-User@CATCH.example.com"); code != 0 {
+		t.Fatalf("wildcard forward exit = %d, stderr = %s", code, e.errOut)
+	}
+	if len(api.syncs) != 1 || api.syncs[0] != "acc-1" {
+		t.Fatalf("wildcard syncs = %v, want [acc-1]", api.syncs)
+	}
+
+	if code := e.run("sync", "--account", "exact@catch.example.com"); code != 0 {
+		t.Fatalf("exact override exit = %d, stderr = %s", code, e.errOut)
+	}
+	if len(api.syncs) != 2 || api.syncs[1] != "acc-2" {
+		t.Fatalf("exact override syncs = %v, want [acc-1 acc-2]", api.syncs)
+	}
+
+	e.errOut.Reset()
+	if code := e.run("sync", "--account", "user@other-domain.example.com"); code != exitNotFound {
+		t.Fatalf("unmatched domain exit = %d, want %d (stderr=%s)", code, exitNotFound, e.errOut)
+	}
+}
+
 func TestSyncResolvesAccount(t *testing.T) {
 	api := &fakeAPI{accounts: []model.Account{{ID: "acc-1", Email: "me@example.com"}}}
 	e := newEnv(t, api)

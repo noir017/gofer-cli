@@ -143,7 +143,7 @@ func (a *App) resolveAccount(ctx context.Context, api API, ref string) (string, 
 	if err != nil {
 		return "", err
 	}
-	if target, ok := forwards[strings.ToLower(strings.TrimSpace(ref))]; ok {
+	if target, ok := lookupForward(forwards, ref); ok {
 		for _, acc := range accounts {
 			if acc.ID == target || strings.EqualFold(acc.Email, target) {
 				return acc.ID, nil
@@ -152,6 +152,21 @@ func (a *App) resolveAccount(ctx context.Context, api API, ref string) (string, 
 		return "", fmt.Errorf("%w: account %s (forwarded to %s)", model.ErrNotFound, ref, target)
 	}
 	return "", fmt.Errorf("%w: account %s", model.ErrNotFound, ref)
+}
+
+// lookupForward resolves ref against forwards by exact address first, then by
+// wildcard domain ("*@domain") for catch-all mailboxes.
+func lookupForward(forwards map[string]string, ref string) (string, bool) {
+	key := strings.ToLower(strings.TrimSpace(ref))
+	if target, ok := forwards[key]; ok {
+		return target, true
+	}
+	if at := strings.LastIndexByte(key, '@'); at > 0 && at < len(key)-1 {
+		if target, ok := forwards["*"+key[at:]]; ok {
+			return target, true
+		}
+	}
+	return "", false
 }
 
 // accountForIDs returns the account the messages belong to. It is empty when

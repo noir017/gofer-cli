@@ -68,9 +68,10 @@ password_cmd = "op read op://private/gofer/password"  # 1Password CLI
 ```toml
 [forwards]
 "legacy@example.com" = "me@example.com"
+"*@catchall.example.com" = "me@example.com"
 ```
 
-配置后，`accounts` 会把这些代收地址列在对应接收账号后面，`--account legacy@example.com` 也会自动路由到 `me@example.com`。
+配置后，`accounts` 会把这些代收地址列在对应接收账号后面，`--account legacy@example.com`（以及匹配 `*@catchall.example.com` 的任意前缀地址）都会自动路由到 `me@example.com`；精确映射优先于通配域名。
 
 ## 命令
 

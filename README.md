@@ -68,9 +68,10 @@ For addresses that forward into a Gofer mailbox (without being added to Gofer di
 ```toml
 [forwards]
 "legacy@example.com" = "me@example.com"
+"*@catchall.example.com" = "me@example.com"
 ```
 
-`accounts` shows those forwarded addresses alongside the receiving account, and `--account legacy@example.com` routes automatically to `me@example.com`.
+`accounts` shows those forwarded addresses alongside the receiving account, and `--account legacy@example.com` (or any address matching `*@catchall.example.com`) routes automatically to `me@example.com`. Exact entries take precedence over wildcard domains.
 
 ## Commands
 
