@@ -139,6 +139,18 @@ func (a *App) resolveAccount(ctx context.Context, api API, ref string) (string, 
 			return acc.ID, nil
 		}
 	}
+	forwards, err := a.resolveForwards()
+	if err != nil {
+		return "", err
+	}
+	if target, ok := forwards[strings.ToLower(strings.TrimSpace(ref))]; ok {
+		for _, acc := range accounts {
+			if acc.ID == target || strings.EqualFold(acc.Email, target) {
+				return acc.ID, nil
+			}
+		}
+		return "", fmt.Errorf("%w: account %s (forwarded to %s)", model.ErrNotFound, ref, target)
+	}
 	return "", fmt.Errorf("%w: account %s", model.ErrNotFound, ref)
 }
 

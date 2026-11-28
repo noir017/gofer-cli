@@ -7,32 +7,123 @@ import (
 )
 
 // parseTOML reads the flat "key = value" subset of TOML the config file uses.
-// Sections, arrays and multi-line strings are rejected rather than ignored.
+// Simple [section] tables and quoted keys are supported; arrays and multi-line
+// strings are rejected rather than ignored.
+type tomlFile struct {
+	values   map[string]string
+	sections map[string]map[string]string
+}
+
 func parseTOML(text string) (map[string]string, error) {
+	doc, err := parseTOMLFile(text)
+	if err != nil {
+		return nil, err
+	}
+	if len(doc.sections) > 0 {
+		return nil, fmt.Errorf("sections are not supported")
+	}
+	return doc.values, nil
+}
+
+func parseTOMLFile(text string) (tomlFile, error) {
 	values := make(map[string]string)
+	sections := make(map[string]map[string]string)
+	current := ""
 	for i, raw := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(stripTOMLComment(raw))
 		if line == "" {
 			continue
 		}
 		if strings.HasPrefix(line, "[") {
-			return nil, fmt.Errorf("line %d: sections are not supported", i+1)
+			if !strings.HasSuffix(line, "]") || strings.HasPrefix(line, "[[") {
+				return tomlFile{}, fmt.Errorf("line %d: invalid section header", i+1)
+			}
+			name := strings.ToLower(strings.TrimSpace(line[1 : len(line)-1]))
+			if name == "" || strings.ContainsAny(name, " \t.[]\"'") {
+				return tomlFile{}, fmt.Errorf("line %d: invalid section name", i+1)
+			}
+			if sections[name] == nil {
+				sections[name] = make(map[string]string)
+			}
+			current = name
+			continue
 		}
-		key, rawValue, ok := strings.Cut(line, "=")
+		key, rawValue, ok, err := splitTOMLKeyValue(line)
+		if err != nil {
+			return tomlFile{}, fmt.Errorf("line %d: %v", i+1, err)
+		}
 		if !ok {
-			return nil, fmt.Errorf("line %d: expected key = value", i+1)
+			return tomlFile{}, fmt.Errorf("line %d: expected key = value", i+1)
 		}
 		key = strings.ToLower(strings.TrimSpace(key))
 		if key == "" {
-			return nil, fmt.Errorf("line %d: empty key", i+1)
+			return tomlFile{}, fmt.Errorf("line %d: empty key", i+1)
 		}
 		value, err := parseTOMLValue(strings.TrimSpace(rawValue))
 		if err != nil {
-			return nil, fmt.Errorf("line %d: %v", i+1, err)
+			return tomlFile{}, fmt.Errorf("line %d: %v", i+1, err)
 		}
-		values[key] = value
+		if current == "" {
+			values[key] = value
+		} else {
+			sections[current][key] = value
+		}
 	}
-	return values, nil
+	return tomlFile{values: values, sections: sections}, nil
+}
+
+func splitTOMLKeyValue(line string) (key, rawValue string, ok bool, err error) {
+	var quote rune
+	escaped := false
+	eq := -1
+	for i, r := range line {
+		if escaped {
+			escaped = false
+			continue
+		}
+		switch quote {
+		case '"':
+			switch r {
+			case '\\':
+				escaped = true
+			case '"':
+				quote = 0
+			}
+		case '\'':
+			if r == '\'' {
+				quote = 0
+			}
+		default:
+			switch r {
+			case '"', '\'':
+				quote = r
+			case '=':
+				eq = i
+			}
+		}
+		if eq >= 0 {
+			break
+		}
+	}
+	if eq < 0 {
+		return "", "", false, nil
+	}
+	rawKey := strings.TrimSpace(line[:eq])
+	rawValue = strings.TrimSpace(line[eq+1:])
+	if rawKey == "" {
+		return "", "", true, fmt.Errorf("empty key")
+	}
+	if rawKey[0] == '"' || rawKey[0] == '\'' {
+		key, err = parseTOMLValue(rawKey)
+		if err != nil {
+			return "", "", true, err
+		}
+		return key, rawValue, true, nil
+	}
+	if strings.ContainsAny(rawKey, " \t") {
+		return "", "", true, fmt.Errorf("unquoted key with spaces")
+	}
+	return rawKey, rawValue, true, nil
 }
 
 // stripTOMLComment drops a trailing # comment, except inside a string.

@@ -15,7 +15,7 @@ func clearEnv(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{
 		EnvURL, EnvUser, EnvPassword, EnvPasswordCmd, EnvTOTPSecret,
-		EnvConfigFile, EnvCacheDir, "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+		EnvForwardsCmd, EnvConfigFile, EnvCacheDir, "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
 	} {
 		t.Setenv(name, "")
 	}
@@ -280,5 +280,83 @@ func TestParseTOMLErrors(t *testing.T) {
 		if _, err := parseTOML(text); err == nil {
 			t.Errorf("parseTOML(%q) accepted invalid input", text)
 		}
+	}
+}
+
+func TestLoadForwardsAndResolve(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	path := writeConfig(t, t.TempDir(), `
+url = "https://gofer.example.com"
+user = "agent@example.com"
+forwards_cmd = "printf '{\"old@example.com\":\"main@example.com\",\"override@example.com\":\"cmd@example.com\"}'"
+
+[forwards]
+"Override@example.com" = "main@example.com"
+"extra@example.com" = "acc_main"
+`)
+	t.Setenv(EnvConfigFile, path)
+
+	cfg, err := Load(Config{})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	got, err := cfg.ResolveForwards()
+	if err != nil {
+		t.Fatalf("ResolveForwards: %v", err)
+	}
+	want := map[string]string{
+		"old@example.com":      "main@example.com",
+		"override@example.com": "main@example.com",
+		"extra@example.com":    "acc_main",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("forwards = %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("forwards[%q] = %q, want %q", k, got[k], v)
+		}
+	}
+}
+
+func TestResolveForwardsLinesAndErrors(t *testing.T) {
+	got, err := (Config{ForwardsCmd: "printf '# comment\\n\\nA@example.com\\tmain@example.com\\nb@example.com main@example.com\\n'"}).ResolveForwards()
+	if err != nil {
+		t.Fatalf("ResolveForwards lines: %v", err)
+	}
+	if got["a@example.com"] != "main@example.com" || got["b@example.com"] != "main@example.com" {
+		t.Fatalf("got = %v", got)
+	}
+
+	empty, err := (Config{ForwardsCmd: "true"}).ResolveForwards()
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("empty output = %v, %v; want empty map, nil", empty, err)
+	}
+
+	if _, err := (Config{ForwardsCmd: "echo bad >&2; exit 1"}).ResolveForwards(); !errors.Is(err, model.ErrConfig) {
+		t.Fatalf("failing command error = %v, want ErrConfig", err)
+	}
+	if _, err := (Config{ForwardsCmd: "printf 'only-one-col\\n'"}).ResolveForwards(); !errors.Is(err, model.ErrConfig) {
+		t.Fatalf("bad line error = %v, want ErrConfig", err)
+	}
+	if _, err := (Config{ForwardsCmd: "printf '{not json'"}).ResolveForwards(); !errors.Is(err, model.ErrConfig) {
+		t.Fatalf("bad JSON error = %v, want ErrConfig", err)
+	}
+}
+
+func TestLoadRejectsUnknownSection(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	path := writeConfig(t, t.TempDir(), `
+url = "https://gofer.example.com"
+user = "agent@example.com"
+
+[other]
+key = "value"
+`)
+	t.Setenv(EnvConfigFile, path)
+	if _, err := Load(Config{}); !errors.Is(err, model.ErrConfig) {
+		t.Fatalf("Load unknown section error = %v, want ErrConfig", err)
 	}
 }

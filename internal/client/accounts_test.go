@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -40,7 +41,7 @@ func TestParseSidebarPageAccounts(t *testing.T) {
 		t.Fatalf("accounts = %+v, want %+v", page.Accounts, want)
 	}
 	for i := range want {
-		if page.Accounts[i] != want[i] {
+		if !reflect.DeepEqual(page.Accounts[i], want[i]) {
 			t.Errorf("account %d = %+v, want %+v", i, page.Accounts[i], want[i])
 		}
 	}
@@ -291,7 +292,7 @@ func TestMergeAccounts(t *testing.T) {
 		t.Fatalf("merged = %+v, want %+v", got, want)
 	}
 	for i := range want {
-		if got[i] != want[i] {
+		if !reflect.DeepEqual(got[i], want[i]) {
 			t.Errorf("account %d = %+v, want %+v", i, got[i], want[i])
 		}
 	}

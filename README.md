@@ -39,6 +39,7 @@ Settings are read from flags first, then the environment, then the config file.
 | | `GOFER_PASSWORD` | `password` | Password |
 | | `GOFER_PASSWORD_CMD` | `password_cmd` | Command whose stdout is the password, run with `sh -c` |
 | | `GOFER_TOTP_SECRET` | `totp_secret` | Base32 TOTP secret for accounts with 2FA |
+| | `GOFER_FORWARDS_CMD` | `forwards_cmd` | Command whose stdout maps forwarded addresses to Gofer accounts (JSON object or `source target` lines) |
 | `--config` | `GOFER_CONFIG` | | Config file, default `gofer-cli/config.toml` under the system config directory (on Linux `~/.config` or `$XDG_CONFIG_HOME`) |
 | | `GOFER_CACHE_DIR` | | Session cookie directory, default `gofer-cli` under the system cache directory (on Linux `~/.cache` or `$XDG_CACHE_HOME`) |
 
@@ -61,6 +62,15 @@ password_cmd = "op read op://private/gofer/password"  # 1Password CLI
 Prefer `password_cmd` over `password`: the command runs only when a password is needed, and its output never appears in the config file.
 
 `password_cmd` runs with `sh -c`. Windows has no `sh`; there use `password`, or supply a `sh` of your own.
+
+For addresses that forward into a Gofer mailbox (without being added to Gofer directly), map them in `[forwards]` or via `forwards_cmd`:
+
+```toml
+[forwards]
+"legacy@example.com" = "me@example.com"
+```
+
+`accounts` shows those forwarded addresses alongside the receiving account, and `--account legacy@example.com` routes automatically to `me@example.com`.
 
 ## Commands
 

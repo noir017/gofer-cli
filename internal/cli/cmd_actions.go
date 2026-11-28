@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -245,7 +246,7 @@ func (a *App) accountsCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:     "accounts",
 		Short:   "List the accounts",
-		Long:    "List the accounts.\n\nText columns: id, email, name, provider.",
+		Long:    "List the accounts.\n\nText columns: id, email, name, provider[, forwards].",
 		Example: "  gofer-cli accounts",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -257,6 +258,11 @@ func (a *App) accountsCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			forwards, err := a.resolveForwards()
+			if err != nil {
+				return err
+			}
+			attachForwards(accounts, forwards)
 			if a.flags.json {
 				if accounts == nil {
 					accounts = []model.Account{}
@@ -264,10 +270,36 @@ func (a *App) accountsCommand() *cobra.Command {
 				return a.writeJSON(accounts)
 			}
 			for _, acc := range accounts {
+				if len(acc.Forwards) > 0 {
+					_, _ = fmt.Fprintf(a.Stdout, "%s\t%s\t%s\t%s\t%s\n", cleanText(acc.ID), cleanText(acc.Email), cleanText(acc.Name), cleanText(acc.Provider), cleanText(strings.Join(acc.Forwards, ",")))
+					continue
+				}
 				_, _ = fmt.Fprintf(a.Stdout, "%s\t%s\t%s\t%s\n", cleanText(acc.ID), cleanText(acc.Email), cleanText(acc.Name), cleanText(acc.Provider))
 			}
 			return nil
 		},
+	}
+}
+
+func attachForwards(accounts []model.Account, forwards map[string]string) {
+	if len(forwards) == 0 {
+		return
+	}
+	for i := range accounts {
+		acc := &accounts[i]
+		var list []string
+		for src, dst := range forwards {
+			if dst == acc.ID || (acc.Email != "" && strings.EqualFold(dst, acc.Email)) {
+				if acc.Email != "" && strings.EqualFold(src, acc.Email) {
+					continue
+				}
+				list = append(list, src)
+			}
+		}
+		if len(list) > 0 {
+			slices.Sort(list)
+			acc.Forwards = list
+		}
 	}
 }
 

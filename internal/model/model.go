@@ -62,6 +62,7 @@ type Account struct {
 	Email    string `json:"email"`
 	Name     string `json:"name,omitempty"`
 	Provider string `json:"provider,omitempty"` // imap, gmail, outlook, jmap...
+	Forwards []string `json:"forwards,omitempty"`
 }
 
 type Folder struct {

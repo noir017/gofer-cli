@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -65,9 +66,14 @@ type App struct {
 	Stderr          io.Writer
 	StdinIsTerminal func() bool
 	Version         string
+	Forwards        map[string]string // optional forwarded-address -> target account map
 
 	loadConfig func() (config.Config, error)
 	newClient  func(config.Config) (API, error)
+
+	cfg              *config.Config
+	resolvedForwards map[string]string
+	forwardsLoaded   bool
 
 	flags globalFlags
 }
@@ -172,12 +178,45 @@ func (a *App) connect() (API, error) {
 	if err != nil {
 		return nil, configError(err)
 	}
+	a.cfg = &cfg
 	c, err := a.newClient(cfg)
 	if err != nil {
 		return nil, configError(err)
 	}
 	a.API = c
 	return c, nil
+}
+
+// resolveForwards returns the normalized forwarded-address map, loaded lazily
+// at most once per App invocation.
+func (a *App) resolveForwards() (map[string]string, error) {
+	if a.forwardsLoaded {
+		return a.resolvedForwards, nil
+	}
+	if a.Forwards != nil {
+		out := make(map[string]string, len(a.Forwards))
+		for src, dst := range a.Forwards {
+			src = strings.ToLower(strings.TrimSpace(src))
+			dst = strings.TrimSpace(dst)
+			if src != "" && dst != "" {
+				out[src] = dst
+			}
+		}
+		a.resolvedForwards = out
+		a.forwardsLoaded = true
+		return out, nil
+	}
+	if a.cfg == nil {
+		a.forwardsLoaded = true
+		return nil, nil
+	}
+	forwards, err := a.cfg.ResolveForwards()
+	if err != nil {
+		return nil, configError(err)
+	}
+	a.resolvedForwards = forwards
+	a.forwardsLoaded = true
+	return forwards, nil
 }
 
 // configError marks err as a configuration problem unless it already is one.

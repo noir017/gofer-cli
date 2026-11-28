@@ -908,6 +908,57 @@ func TestFoldersResolvesAccount(t *testing.T) {
 	}
 }
 
+func TestAccountsAndResolveAccountWithForwards(t *testing.T) {
+	api := &fakeAPI{
+		accounts: []model.Account{
+			{ID: "acc-1", Email: "main@example.com", Name: "Main", Provider: "imap"},
+			{ID: "acc-2", Email: "other@example.com", Name: "Other", Provider: "jmap"},
+		},
+		folders: []model.Folder{
+			{ID: "f-1", AccountID: "acc-1", Name: "Inbox", Role: "inbox", Unread: 1},
+		},
+	}
+	e := newEnv(t, api)
+	e.app.Forwards = map[string]string{
+		"fwd-b@example.com": "main@example.com",
+		"fwd-a@example.com": "acc-1",
+		"orphan@example.com": "missing@example.com",
+	}
+	if code := e.run("accounts"); code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, e.errOut)
+	}
+	want := "acc-1\tmain@example.com\tMain\timap\tfwd-a@example.com,fwd-b@example.com\n" +
+		"acc-2\tother@example.com\tOther\tjmap\n"
+	if got := e.out.String(); got != want {
+		t.Fatalf("stdout = %q, want %q", got, want)
+	}
+
+	e.out.Reset()
+	if code := e.run("accounts", "--json"); code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", code, e.errOut)
+	}
+	var accounts []model.Account
+	if err := json.Unmarshal(e.out.Bytes(), &accounts); err != nil {
+		t.Fatalf("stdout is not JSON: %v", err)
+	}
+	if len(accounts) != 2 || strings.Join(accounts[0].Forwards, ",") != "fwd-a@example.com,fwd-b@example.com" || len(accounts[1].Forwards) != 0 {
+		t.Fatalf("accounts = %+v", accounts)
+	}
+
+	e.out.Reset()
+	if code := e.run("folders", "--account", "FWD-B@example.com"); code != 0 {
+		t.Fatalf("folders via forward exit = %d, stderr = %s", code, e.errOut)
+	}
+	if got := e.out.String(); got != "f-1\tacc-1\tInbox\tinbox\t1\n" {
+		t.Fatalf("stdout = %q", got)
+	}
+
+	e.errOut.Reset()
+	if code := e.run("folders", "--account", "orphan@example.com"); code != exitNotFound {
+		t.Fatalf("orphan forward exit = %d, want %d (stderr=%s)", code, exitNotFound, e.errOut)
+	}
+}
+
 func TestSyncResolvesAccount(t *testing.T) {
 	api := &fakeAPI{accounts: []model.Account{{ID: "acc-1", Email: "me@example.com"}}}
 	e := newEnv(t, api)

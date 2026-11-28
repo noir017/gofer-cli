@@ -39,6 +39,7 @@ gofer-cli read 1234
 | | `GOFER_PASSWORD` | `password` | 密码 |
 | | `GOFER_PASSWORD_CMD` | `password_cmd` | 输出密码的命令，用 `sh -c` 执行，stdout 即密码 |
 | | `GOFER_TOTP_SECRET` | `totp_secret` | 开启两步验证的账号所用的 base32 TOTP 密钥 |
+| | `GOFER_FORWARDS_CMD` | `forwards_cmd` | 输出转发映射的命令，用 `sh -c` 执行，stdout 为 JSON 对象或每行 `源邮箱 目标账号` |
 | `--config` | `GOFER_CONFIG` | | 配置文件，默认在系统配置目录下的 `gofer-cli/config.toml`（Linux 下是 `~/.config` 或 `$XDG_CONFIG_HOME`） |
 | | `GOFER_CACHE_DIR` | | 会话 cookie 目录，默认在系统缓存目录下的 `gofer-cli`（Linux 下是 `~/.cache` 或 `$XDG_CACHE_HOME`） |
 
@@ -61,6 +62,15 @@ password_cmd = "op read op://private/gofer/password"  # 1Password CLI
 优先用 `password_cmd` 而不是 `password`：命令只在需要密码时执行，输出也不会写进配置文件。
 
 `password_cmd` 用 `sh -c` 执行。Windows 上没有 `sh`，请改用 `password`，或自备一个 `sh`。
+
+如果有些外部邮箱没有直接接入 Gofer，而是通过自动转发到 Gofer 里的某个邮箱收信，可以在 `[forwards]` 段或通过 `forwards_cmd` 声明映射：
+
+```toml
+[forwards]
+"legacy@example.com" = "me@example.com"
+```
+
+配置后，`accounts` 会把这些代收地址列在对应接收账号后面，`--account legacy@example.com` 也会自动路由到 `me@example.com`。
 
 ## 命令
 
